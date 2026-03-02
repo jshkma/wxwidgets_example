@@ -1,3 +1,4 @@
+// C:\D\PR02_wxWidgets_study\wxwidgets_example\TextEditor\MainFrame.cpp
 #include "MainFrame.h"
 #include <wx/file.h>
 #include <wx/filedlg.h> 
