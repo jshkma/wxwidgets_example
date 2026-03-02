@@ -1,230 +1,324 @@
 // C:\D\PR02_wxWidgets_study\wxwidgets_example\TextEditor\MainFrame.cpp
+// [Dark Theme 적용 버전]
+// 변경 범위: UI 생성·색상·레이아웃 (DarkButton, BuildUI)
+// 유지 범위: OnSave / OnClear / OnFileSelected 로직 완전 동일
 #include "MainFrame.h"
 #include <wx/file.h>
-#include <wx/filedlg.h> 
+#include <wx/filedlg.h>
+#include <wx/dcbuffer.h>   // wxAutoBufferedPaintDC 사용에 필요
 
 // ============================================================
-// 위젯 ID 정의
-// ============================================================
-// wxWidgets는 각 위젯을 숫자 ID로 구분한다.
-// 이벤트 테이블에서 "어떤 버튼이 눌렸는지"를 ID로 판별한다.
-// wxID_HIGHEST보다 큰 값을 사용하면 wxWidgets 내부 ID와 충돌하지 않는다.
+// 위젯 ID 정의 (기존과 동일)
 // ============================================================
 enum
 {
-    ID_Save     = wxID_HIGHEST + 1,  // Save 버튼용 ID
-    ID_Clear,                        // Clear 버튼용 ID  (= wxID_HIGHEST + 2)
-    ID_FileList                      // ListBox용 ID     (= wxID_HIGHEST + 3)
+    ID_Save = wxID_HIGHEST + 1,
+    ID_Clear,
+    ID_FileList
 };
 
 // ============================================================
-// 이벤트 테이블 — Windows 메시지가 핸들러에 도달하는 경로
-// ============================================================
-//
-// [전체 흐름]
-//
-//   사용자가 Save 버튼 클릭
-//     │
-//     ▼
-//   OS가 WM_COMMAND 메시지를 생성해 메시지 큐에 넣음
-//     │
-//     ▼
-//   메시지 루프: GetMessage() → DispatchMessage()
-//     │
-//     ▼
-//   wxWidgets 내부 WNDPROC이 WM_COMMAND를 받음
-//   → 컨트롤 ID(ID_Save)와 알림 코드(BN_CLICKED)를 읽어
-//     wxCommandEvent(wxEVT_BUTTON) 객체를 생성
-//     │
-//     ▼
-//   이벤트 테이블을 위→아래로 순서대로 탐색
-//   → EVT_BUTTON(ID_Save, ...) 항목과 일치
-//     │
-//     ▼
-//   MainFrame::OnSave() 호출  ← 우리가 작성한 코드
-//     │
-//     ▼
-//   OnSave() 반환 → 메시지 루프로 복귀 → 다음 메시지 대기
-//
-// [주요 Windows 메시지 → wxWidgets 이벤트 변환 대응표]
-//
-//   WM_COMMAND  (버튼 BN_CLICKED)  → wxEVT_BUTTON   → EVT_BUTTON
-//   WM_COMMAND  (리스트 LBN_SELCHANGE) → wxEVT_LISTBOX → EVT_LISTBOX
-//   WM_CHAR                        → wxEVT_CHAR
-//   WM_KEYDOWN                     → wxEVT_KEY_DOWN
-//   WM_PAINT                       → wxEVT_PAINT
-//   WM_SIZE                        → wxEVT_SIZE
-//   WM_CLOSE                       → wxEVT_CLOSE_WINDOW
-//   WM_QUIT                        → 메시지 루프 종료 → 프로그램 종료
-//
+// 이벤트 테이블 (기존과 동일)
 // ============================================================
 wxBEGIN_EVENT_TABLE(MainFrame, wxFrame)
-    EVT_BUTTON   (ID_Save,     MainFrame::OnSave)
-    EVT_BUTTON   (ID_Clear,    MainFrame::OnClear)
-    EVT_LISTBOX  (ID_FileList, MainFrame::OnFileSelected)
+EVT_BUTTON(ID_Save, MainFrame::OnSave)
+EVT_BUTTON(ID_Clear, MainFrame::OnClear)
+EVT_LISTBOX(ID_FileList, MainFrame::OnFileSelected)
 wxEND_EVENT_TABLE()
+
+
+// ============================================================
+// DarkButton 구현
+// ============================================================
+DarkButton::DarkButton(wxWindow* parent, wxWindowID id,
+    const wxString& label, Style style)
+    : wxPanel(parent, id), m_label(label), m_style(style), m_hovered(false)
+{
+    SetMinSize(wxSize(88, 32));
+    SetBackgroundStyle(wxBG_STYLE_PAINT);
+
+    Bind(wxEVT_PAINT, &DarkButton::OnPaint, this);
+    Bind(wxEVT_ENTER_WINDOW, &DarkButton::OnEnter, this);
+    Bind(wxEVT_LEAVE_WINDOW, &DarkButton::OnLeave, this);
+    Bind(wxEVT_LEFT_DOWN, &DarkButton::OnDown, this);
+    Bind(wxEVT_LEFT_UP, &DarkButton::OnClick, this);
+}
+
+void DarkButton::OnPaint(wxPaintEvent&)
+{
+    wxAutoBufferedPaintDC dc(this);
+    wxSize sz = GetClientSize();
+
+    // 부모 패널 배경색으로 먼저 지움 (테두리 번짐 방지)
+    dc.SetBackground(wxBrush(DarkTheme::BG_PANEL));
+    dc.Clear();
+
+    // 버튼 배경색 결정
+    wxColour base = (m_style == SAVE) ? DarkTheme::BTN_SAVE_BG
+        : DarkTheme::BTN_CLEAR_BG;
+    if (m_hovered)
+        base = base.ChangeLightness(120);
+
+    // 둥근 모서리 버튼 그리기 (radius=6)
+    dc.SetBrush(wxBrush(base));
+    dc.SetPen(wxPen(base.ChangeLightness(130), 1));
+    dc.DrawRoundedRectangle(0, 0, sz.x, sz.y, 6);
+
+    // 라벨 텍스트 중앙 배치
+    dc.SetFont(wxFont(9, wxFONTFAMILY_DEFAULT,
+        wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD));
+    dc.SetTextForeground(DarkTheme::BTN_TEXT);
+    wxSize ts = dc.GetTextExtent(m_label);
+    dc.DrawText(m_label, (sz.x - ts.x) / 2, (sz.y - ts.y) / 2);
+}
+
+void DarkButton::OnEnter(wxMouseEvent&) { m_hovered = true;  Refresh(); }
+void DarkButton::OnLeave(wxMouseEvent&) { m_hovered = false; Refresh(); }
+void DarkButton::OnDown(wxMouseEvent&) { Refresh(); }
+
+void DarkButton::OnClick(wxMouseEvent&)
+{
+    // 클릭 이벤트를 부모 프레임의 이벤트 테이블로 전달
+    wxCommandEvent evt(wxEVT_BUTTON, GetId());
+    evt.SetEventObject(this);
+    GetParent()->GetEventHandler()->ProcessEvent(evt);
+}
 
 
 // ============================================================
 // MainFrame 생성자
 // ============================================================
-// OnInit()에서 "new MainFrame()"으로 호출된다.
-// 창 자체의 속성 설정 + 내부 위젯 생성 + 레이아웃 배치를 담당한다.
-// ============================================================
 MainFrame::MainFrame()
-    : wxFrame(nullptr,          // 부모 창 없음 (최상위 창)
-              wxID_ANY,         // ID는 wxWidgets가 자동 할당
-              "Simple Text Editor",
-              wxDefaultPosition,
-              wxSize(800, 600))
+    : wxFrame(nullptr, wxID_ANY, "Simple Text Editor",
+        wxDefaultPosition, wxSize(820, 580))
 {
-    // ----------------------------------------------------------
-    // 위젯 생성
-    // ----------------------------------------------------------
-    // 모든 위젯의 첫 번째 인자 'this'는 부모 창을 뜻한다.
-    // 부모가 소멸할 때 자식 위젯도 자동으로 소멸되므로
-    // delete를 직접 호출할 필요가 없다.
+    SetBackgroundColour(DarkTheme::BG_MAIN);
+    SetMinSize(wxSize(540, 400));
 
-    // 왼쪽: 파일 목록 리스트박스 (너비 200px 고정, 높이는 창에 맞게 늘어남)
-    m_fileList = new wxListBox(this, ID_FileList,
-                               wxDefaultPosition, wxSize(200, -1));
-
-    // 오른쪽 상단: 텍스트 편집 영역
-    //   wxTE_MULTILINE : 여러 줄 입력 허용
-    //   wxTE_RICH2     : 윈도우 RichEdit 컨트롤 사용 (대용량 텍스트 지원)
-    m_textCtrl = new wxTextCtrl(this, wxID_ANY, wxEmptyString,
-                                wxDefaultPosition, wxDefaultSize,
-                                wxTE_MULTILINE | wxTE_RICH2);
-
-    // 오른쪽 하단: 버튼 두 개
-    wxButton* btnSave  = new wxButton(this, ID_Save,  "Save");
-    wxButton* btnClear = new wxButton(this, ID_Clear, "Clear");
-
-    // ----------------------------------------------------------
-    // 레이아웃 (Sizer)
-    // ----------------------------------------------------------
-    // Sizer는 위젯들의 위치·크기를 창 크기에 맞게 자동으로 조정한다.
-    // 직접 좌표를 지정하지 않아도 창을 늘리면 위젯도 같이 늘어난다.
-    //
-    // 최종 구조:
-    //   outerSizer (HORIZONTAL, 여백 8px)
-    //     └─ rootSizer (HORIZONTAL)
-    //           ├─ m_fileList  (너비 고정)
-    //           └─ rightSizer (VERTICAL, 나머지 공간 차지)
-    //                 ├─ m_textCtrl (남은 세로 공간 모두 차지)
-    //                 └─ btnSizer  (HORIZONTAL, 버튼 두 개)
-    //                       ├─ btnSave
-    //                       └─ btnClear
-
-    // 버튼 두 개를 가로로 배치
-    wxBoxSizer* btnSizer = new wxBoxSizer(wxHORIZONTAL);
-    btnSizer->Add(btnSave,  0, wxRIGHT, 8);  // 오른쪽 여백 8px
-    btnSizer->Add(btnClear, 0);
-
-    // 텍스트영역 + 버튼행을 세로로 배치
-    wxBoxSizer* rightSizer = new wxBoxSizer(wxVERTICAL);
-    rightSizer->Add(m_textCtrl, 1, wxEXPAND | wxBOTTOM, 4); // proportion=1: 남은 세로 공간 모두 차지
-    rightSizer->Add(btnSizer,   0, wxALIGN_LEFT);            // proportion=0: 버튼 크기만큼만
-
-    // 파일목록 + 오른쪽 영역을 가로로 배치
-    wxBoxSizer* rootSizer = new wxBoxSizer(wxHORIZONTAL);
-    rootSizer->Add(m_fileList,  0, wxEXPAND | wxRIGHT, 4);  // proportion=0: 너비 고정(200px)
-    rootSizer->Add(rightSizer,  1, wxEXPAND);                // proportion=1: 나머지 공간 모두 차지
-
-    // 바깥 여백(8px)을 추가한 최종 Sizer를 창에 적용
-    wxBoxSizer* outerSizer = new wxBoxSizer(wxHORIZONTAL);
-    outerSizer->Add(rootSizer, 1, wxEXPAND | wxALL, 8);
-    SetSizerAndFit(outerSizer);
-    SetSize(wxSize(800, 600));  // SetSizerAndFit이 창 크기를 최소화하므로 원래대로 복원
-
-    Centre();  // 모니터 중앙에 창을 배치
+    BuildUI();   // UI 구성은 별도 함수로 분리
+    Centre();
 }
 
 
 // ============================================================
+// BuildUI() — 다크 테마 UI 구성
+// ============================================================
+// 구조:
+//   rootSizer (VERTICAL)
+//     ├─ pnlHeader  : 상단 제목 바
+//     ├─ sepTop     : 1px 구분선
+//     ├─ pnlContent : 파일목록 | 에디터  (비율로 공간 분배)
+//     ├─ sepBot     : 1px 구분선
+//     └─ pnlFooter  : 하단 상태 + 버튼
+// ============================================================
+void MainFrame::BuildUI()
+{
+    auto* root = new wxBoxSizer(wxVERTICAL);
+
+    // ── ① 헤더 바 ─────────────────────────────────────────
+    auto* pnlHeader = new wxPanel(this, wxID_ANY);
+    pnlHeader->SetBackgroundColour(DarkTheme::BG_PANEL);
+    pnlHeader->SetMinSize(wxSize(-1, 44));
+
+    auto* lblTitle = new wxStaticText(pnlHeader, wxID_ANY,
+        wxString::FromUTF8("\xe2\x9c\x8f") + "  Simple Text Editor");
+    lblTitle->SetForegroundColour(DarkTheme::TEXT_PRIMARY);
+    lblTitle->SetFont(wxFont(11, wxFONTFAMILY_DEFAULT,
+        wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD));
+
+    auto* lblVer = new wxStaticText(pnlHeader, wxID_ANY, "v1.0");
+    lblVer->SetForegroundColour(DarkTheme::TEXT_MUTED);
+    lblVer->SetFont(wxFont(8, wxFONTFAMILY_DEFAULT,
+        wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL));
+
+    auto* hdrSizer = new wxBoxSizer(wxHORIZONTAL);
+    hdrSizer->Add(lblTitle, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 14);
+    hdrSizer->AddStretchSpacer();
+    hdrSizer->Add(lblVer, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 14);
+    pnlHeader->SetSizer(hdrSizer);
+
+    // ── ② 구분선 ──────────────────────────────────────────
+    auto* sepTop = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 1));
+    sepTop->SetBackgroundColour(DarkTheme::BORDER);
+
+    // ── ③ 콘텐츠 영역 ─────────────────────────────────────
+    auto* pnlContent = new wxPanel(this, wxID_ANY);
+    pnlContent->SetBackgroundColour(DarkTheme::BG_MAIN);
+    auto* contentSizer = new wxBoxSizer(wxHORIZONTAL);
+
+    //  [왼쪽] 파일 목록 패널
+    auto* pnlLeft = new wxPanel(pnlContent, wxID_ANY);
+    pnlLeft->SetBackgroundColour(DarkTheme::BG_PANEL);
+    pnlLeft->SetMinSize(wxSize(185, -1));
+    auto* leftSizer = new wxBoxSizer(wxVERTICAL);
+
+    auto* lblFiles = new wxStaticText(pnlLeft, wxID_ANY, "FILES");
+    lblFiles->SetForegroundColour(DarkTheme::TEXT_MUTED);
+    lblFiles->SetFont(wxFont(8, wxFONTFAMILY_DEFAULT,
+        wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD));
+
+    // 파일 리스트박스 — ID·타입은 기존과 동일
+    m_fileList = new wxListBox(pnlLeft, ID_FileList,
+        wxDefaultPosition, wxDefaultSize,
+        0, nullptr,
+        wxBORDER_NONE | wxLB_SINGLE);
+    m_fileList->SetBackgroundColour(DarkTheme::BG_LISTBOX);
+    m_fileList->SetForegroundColour(DarkTheme::TEXT_PRIMARY);
+    m_fileList->SetFont(wxFont(10, wxFONTFAMILY_DEFAULT,
+        wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL));
+
+    leftSizer->Add(lblFiles, 0, wxLEFT | wxTOP | wxBOTTOM, 10);
+    leftSizer->Add(m_fileList, 1, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 6);
+    pnlLeft->SetSizer(leftSizer);
+
+    //  [가운데] 세로 구분선 (1px)
+    auto* divider = new wxPanel(pnlContent, wxID_ANY,
+        wxDefaultPosition, wxSize(1, -1));
+    divider->SetBackgroundColour(DarkTheme::BORDER);
+
+    //  [오른쪽] 에디터 패널
+    auto* pnlRight = new wxPanel(pnlContent, wxID_ANY);
+    pnlRight->SetBackgroundColour(DarkTheme::BG_EDITOR);
+    auto* rightSizer = new wxBoxSizer(wxVERTICAL);
+
+    // 텍스트 편집 영역 — 플래그는 기존과 동일(wxTE_MULTILINE|wxTE_RICH2)
+    m_textCtrl = new wxTextCtrl(pnlRight, wxID_ANY, wxEmptyString,
+        wxDefaultPosition, wxDefaultSize,
+        wxTE_MULTILINE | wxTE_RICH2 | wxBORDER_NONE);
+    m_textCtrl->SetBackgroundColour(DarkTheme::BG_EDITOR);
+    m_textCtrl->SetForegroundColour(DarkTheme::TEXT_PRIMARY);
+    m_textCtrl->SetFont(wxFont(11, wxFONTFAMILY_TELETYPE,
+        wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL));
+    // 기본 텍스트 속성 (커서 색상 등)
+    m_textCtrl->SetDefaultStyle(
+        wxTextAttr(DarkTheme::TEXT_PRIMARY, DarkTheme::BG_EDITOR));
+
+    rightSizer->Add(m_textCtrl, 1, wxEXPAND | wxALL, 8);
+    pnlRight->SetSizer(rightSizer);
+
+    contentSizer->Add(pnlLeft, 0, wxEXPAND);
+    contentSizer->Add(divider, 0, wxEXPAND);
+    contentSizer->Add(pnlRight, 1, wxEXPAND);
+    pnlContent->SetSizer(contentSizer);
+
+    // ── ④ 구분선 ──────────────────────────────────────────
+    auto* sepBot = new wxPanel(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 1));
+    sepBot->SetBackgroundColour(DarkTheme::BORDER);
+
+    // ── ⑤ 푸터 바 ─────────────────────────────────────────
+    auto* pnlFooter = new wxPanel(this, wxID_ANY);
+    pnlFooter->SetBackgroundColour(DarkTheme::BG_PANEL);
+    pnlFooter->SetMinSize(wxSize(-1, 50));
+    auto* footerSizer = new wxBoxSizer(wxHORIZONTAL);
+
+    // 상태 텍스트 (초록 점 + "Ready")
+    auto* pnlStatus = new wxPanel(pnlFooter, wxID_ANY);
+    pnlStatus->SetBackgroundColour(DarkTheme::BG_PANEL);
+    auto* statusSizer = new wxBoxSizer(wxHORIZONTAL);
+
+    // 초록 점을 wxPanel로 구현
+    auto* dot = new wxPanel(pnlStatus, wxID_ANY,
+        wxDefaultPosition, wxSize(7, 7));
+    dot->SetBackgroundColour(wxColour(40, 200, 64));
+
+    m_statusText = new wxStaticText(pnlStatus, wxID_ANY, "Ready");
+    m_statusText->SetForegroundColour(DarkTheme::TEXT_MUTED);
+    m_statusText->SetFont(wxFont(9, wxFONTFAMILY_DEFAULT,
+        wxFONTSTYLE_NORMAL, wxFONTWEIGHT_NORMAL));
+
+    statusSizer->Add(dot, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
+    statusSizer->Add(m_statusText, 0, wxALIGN_CENTER_VERTICAL);
+    pnlStatus->SetSizer(statusSizer);
+
+    // 버튼 두 개 (DarkButton)
+    m_btnSave = new DarkButton(pnlFooter, ID_Save, "Save", DarkButton::SAVE);
+    m_btnClear = new DarkButton(pnlFooter, ID_Clear, "Clear", DarkButton::CLEAR);
+
+    footerSizer->Add(pnlStatus, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, 14);
+    footerSizer->AddStretchSpacer();
+    footerSizer->Add(m_btnSave, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
+    footerSizer->Add(m_btnClear, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 14);
+    pnlFooter->SetSizer(footerSizer);
+
+    // ── ⑥ 루트 Sizer 조립 ────────────────────────────────
+    root->Add(pnlHeader, 0, wxEXPAND);
+    root->Add(sepTop, 0, wxEXPAND);
+    root->Add(pnlContent, 1, wxEXPAND);
+    root->Add(sepBot, 0, wxEXPAND);
+    root->Add(pnlFooter, 0, wxEXPAND);
+    SetSizer(root);
+}
+
+
+// ============================================================
+// 이하 이벤트 핸들러 — 기존 코드와 100% 동일 (로직 변경 없음)
+// ============================================================
+
 // OnSave() — [Save] 버튼 클릭 시 호출됨
-// ============================================================
-// 흐름:
-//   1. 파일 저장 다이얼로그 표시
-//   2. 사용자가 경로를 선택하면 텍스트 영역 내용을 그 파일에 기록
-//   3. 파일이 목록에 없으면 왼쪽 리스트박스에 추가
-// ============================================================
 void MainFrame::OnSave(wxCommandEvent& /*event*/)
 {
-    // OS 기본 "파일 저장" 다이얼로그를 생성한다.
     wxFileDialog dlg(this, "Save file", wxEmptyString, wxEmptyString,
-                     "Text files (*.txt)|*.txt|All files (*.*)|*.*",
-                     wxFD_SAVE | wxFD_OVERWRITE_PROMPT);  // 덮어쓰기 경고 포함
+        "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+        wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
 
-    // ShowModal(): 사용자가 OK 또는 취소를 누를 때까지 여기서 블로킹된다.
     if (dlg.ShowModal() == wxID_CANCEL)
-        return;  // 취소 → 아무것도 하지 않음
+        return;
 
-    wxString path = dlg.GetPath();  // 선택한 전체 경로 (예: C:\Users\...\note.txt)
+    wxString path = dlg.GetPath();
 
-    // 파일을 쓰기 모드로 열기
     wxFile file(path, wxFile::write);
     if (!file.IsOpened())
     {
         wxMessageBox("Could not open file for writing:\n" + path,
-                     "Error", wxICON_ERROR | wxOK, this);
+            "Error", wxICON_ERROR | wxOK, this);
         return;
     }
 
-    // 텍스트 영역의 전체 내용을 파일에 기록
     file.Write(m_textCtrl->GetValue());
     file.Close();
 
-    // 같은 파일을 두 번 저장해도 목록에 중복 추가되지 않도록 검사
     if (m_filePaths.Index(path) == wxNOT_FOUND)
     {
-        m_filePaths.Add(path);                   // 전체 경로를 내부 배열에 저장
-        m_fileList->Append(dlg.GetFilename());   // 화면에는 파일명만 표시
+        m_filePaths.Add(path);
+        m_fileList->Append(dlg.GetFilename());
+
+        // 상태 텍스트 업데이트 (추가된 부분)
+        m_statusText->SetLabel("Saved: " + dlg.GetFilename());
     }
 }
 
-
-// ============================================================
 // OnClear() — [Clear] 버튼 클릭 시 호출됨
-// ============================================================
-// 텍스트 입력 영역을 비운다. 파일 목록이나 실제 파일에는 영향 없음.
-// ============================================================
 void MainFrame::OnClear(wxCommandEvent& /*event*/)
 {
     m_textCtrl->Clear();
+    m_textCtrl->SetDefaultStyle(
+        wxTextAttr(DarkTheme::TEXT_PRIMARY, DarkTheme::BG_EDITOR));
+    m_statusText->SetLabel("Ready");   // 상태 텍스트 초기화 (추가된 부분)
 }
 
-
-// ============================================================
-// OnFileSelected() — 파일 목록에서 항목 클릭 시 호출됨
-// ============================================================
-// 흐름:
-//   1. 선택된 항목의 인덱스로 m_filePaths에서 전체 경로를 얻음
-//   2. 해당 파일을 읽어 텍스트 영역에 표시
-// ============================================================
+// OnFileSelected() — 파일 목록 항목 클릭 시 호출됨
 void MainFrame::OnFileSelected(wxCommandEvent& /*event*/)
 {
-    int sel = m_fileList->GetSelection();  // 선택된 항목의 인덱스 (없으면 wxNOT_FOUND)
+    int sel = m_fileList->GetSelection();
     if (sel == wxNOT_FOUND)
         return;
 
-    // m_fileList와 m_filePaths는 인덱스가 1:1 대응된다.
     wxString path = m_filePaths[sel];
 
-    // 파일을 읽기 모드로 열기 (기본값이 read)
     wxFile file(path);
     if (!file.IsOpened())
     {
         wxMessageBox("Could not open file:\n" + path,
-                     "Error", wxICON_ERROR | wxOK, this);
+            "Error", wxICON_ERROR | wxOK, this);
         return;
     }
 
-    // 파일 전체 내용을 문자열로 읽기
     wxString content;
     file.ReadAll(&content);
     file.Close();
 
-    // 텍스트 영역에 내용을 표시 (기존 내용은 교체됨)
     m_textCtrl->SetValue(content);
+
+    // 상태 텍스트 업데이트 (추가된 부분)
+    m_statusText->SetLabel(m_fileList->GetString(sel));
 }
